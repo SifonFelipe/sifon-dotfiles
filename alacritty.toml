@@ -34,12 +34,11 @@ white   = "#e2f0e2"
 size = 14.0
 
 [font.normal]
-family = "Hurmit Nerd Font Mono"
+family = "Agave Nerd Font Mono"
 style = "Regular"
 
 [window]
 decorations = "full"
-opacity = 0.96
 
 [window.padding]
 x = 10

@@ -16,14 +16,18 @@ alias g="git"
 alias gs="git status"
 alias gc="git commit"
 alias gp="git push"
+alias gpo="git push origin"
 alias gd="git diff"
 alias ghi="gh issue list"
 alias ghic="gh issue create"
 
 alias v="nvim"
 
-alias a-uno-compile="arduino-cli compile --fqbn arduino:avr:uno"
-alias a-uno-upload="arduino-cli upload -p /dev/ttyUSB0 --fqbn arduino:avr:uno"
-
 # init zoxide
 zoxide init fish | source
+
+eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv fish)"
+
+if not set -q SSH_AUTH_SOCK
+    eval (ssh-agent -c) > /dev/null
+end

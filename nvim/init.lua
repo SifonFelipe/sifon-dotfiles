@@ -27,12 +27,36 @@ opt.splitright, opt.splitbelow = true, true
 vim.filetype.add({ pattern = {
   [".*/templates/.*%.html"] = "htmldjango",
   [".*/templates/.*%.htm"] = "htmldjango",
-} })
+}, extension = { log = "log" } })
 
 autocmd("FileType", {
   pattern = { "html", "htmldjango", "yaml", "json", "javascript", "typescript", "css" },
   callback = function()
     vim.bo.shiftwidth, vim.bo.tabstop, vim.bo.softtabstop = 2, 2, 2
+  end,
+})
+autocmd("FileType", {
+  pattern = "python",
+  callback = function()
+    -- smartindent is C-oriented and can add an unwanted extra level in Python.
+    vim.bo.smartindent = false
+  end,
+})
+autocmd("BufEnter", {
+  pattern = "*.log",
+  callback = function()
+    vim.cmd([[syntax match LogTimestamp /\d\{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d\([,.]\d\+\)\?/]])
+    vim.cmd([[syntax match LogLevelTrace /\<\%(TRACE\|DEBUG\)\>/]])
+    vim.cmd([[syntax match LogLevelInfo /\<\%(INFO\|NOTICE\)\>/]])
+    vim.cmd([[syntax match LogLevelWarn /\<WARN\%(ING\)\?\>/]])
+    vim.cmd([[syntax match LogLevelError /\<\%(ERROR\|FATAL\|CRITICAL\|EXCEPTION\)\>/]])
+    vim.cmd([[syntax match LogHttpStatus /\<[45][0-9][0-9]\>/]])
+    vim.cmd("highlight default link LogTimestamp Comment")
+    vim.cmd("highlight default link LogLevelTrace NonText")
+    vim.cmd("highlight default link LogLevelInfo DiagnosticInfo")
+    vim.cmd("highlight default link LogLevelWarn DiagnosticWarn")
+    vim.cmd("highlight default link LogLevelError DiagnosticError")
+    vim.cmd("highlight default link LogHttpStatus DiagnosticError")
   end,
 })
 autocmd("BufWritePre", {
@@ -184,13 +208,24 @@ end
 opt.rtp:prepend(lazypath)
 
 local plugins = {
+  {
+    "folke/which-key.nvim",
+    event = "VeryLazy",
+    opts = {
+      preset = "modern",
+      spec = {
+        { "<leader>t", group = "Tests" },
+        { "<leader>o", group = "Tasks" },
+      },
+    },
+  },
   { "williamboman/mason.nvim", build = ":MasonUpdate", opts = {} },
   {
     "williamboman/mason-lspconfig.nvim",
     dependencies = { "williamboman/mason.nvim", "neovim/nvim-lspconfig" },
-    opts = { ensure_installed = { "lua_ls", "basedpyright", "ruff" }, automatic_enable = false },
+    opts = { ensure_installed = { "lua_ls", "basedpyright", "ruff", "gopls" }, automatic_enable = false },
   },
-  { "WhoIsSethDaniel/mason-tool-installer.nvim", dependencies = { "williamboman/mason.nvim" }, opts = { ensure_installed = { "debugpy" } } },
+  { "WhoIsSethDaniel/mason-tool-installer.nvim", dependencies = { "williamboman/mason.nvim" }, opts = { ensure_installed = { "debugpy", "delve" } } },
   {
     "neovim/nvim-lspconfig",
     config = function()
@@ -260,7 +295,15 @@ local plugins = {
           fixAll = false,
         } },
       })
-      vim.lsp.enable({ "lua_ls", "basedpyright", "ruff" })
+      vim.lsp.config("gopls", {
+        settings = {
+          gopls = {
+            staticcheck = true,
+            analyses = { unusedparams = true, unusedwrite = true },
+          },
+        },
+      })
+      vim.lsp.enable({ "lua_ls", "basedpyright", "ruff", "gopls" })
     end,
   },
   {
@@ -311,30 +354,75 @@ local plugins = {
   },
   {
     "mfussenegger/nvim-dap",
-    dependencies = { "mfussenegger/nvim-dap-python" },
+    dependencies = { "mfussenegger/nvim-dap-python", "leoluz/nvim-dap-go" },
     keys = {
       { "<leader>dc", function() require("dap").continue() end, desc = "Debug continue" },
       { "<leader>do", function() require("dap").step_over() end, desc = "Debug step over" },
       { "<leader>di", function() require("dap").step_into() end, desc = "Debug step into" },
       { "<leader>dO", function() require("dap").step_out() end, desc = "Debug step out" },
       { "<leader>db", function() require("dap").toggle_breakpoint() end, desc = "Toggle breakpoint" },
+      { "<leader>dh", function() require("dap.ui.widgets").hover() end, desc = "Inspect variable" },
       { "<leader>dr", function() require("dap").repl.toggle() end, desc = "Toggle debug REPL" },
       { "<leader>dq", function() require("dap").terminate() end, desc = "Terminate debugging" },
       { "<leader>dt", function() require("dap-python").test_method() end, desc = "Debug Python test" },
+      { "<leader>dT", function() require("dap-go").debug_test() end, desc = "Debug nearest Go test" },
     },
     config = function()
       local python = project_python(project_root(0))
       require("dap-python").setup(python ~= "" and python or "python")
+      require("dap-go").setup()
     end,
+  },
+  {
+    "nvim-neotest/neotest",
+    dependencies = {
+      "nvim-lua/plenary.nvim",
+      "nvim-treesitter/nvim-treesitter",
+      "nvim-neotest/nvim-nio",
+      "antoinemadec/FixCursorHold.nvim",
+      "nvim-neotest/neotest-python",
+      "nvim-neotest/neotest-go",
+    },
+    keys = {
+      { "<leader>tn", function() require("neotest").run.run() end, desc = "Run nearest test" },
+      { "<leader>tf", function() require("neotest").run.run(vim.fn.expand("%")) end, desc = "Run tests in file" },
+      { "<leader>ts", function() require("neotest").summary.toggle() end, desc = "Toggle test summary" },
+      { "<leader>to", function() require("neotest").output.open({ enter = true }) end, desc = "Show test output" },
+      { "<leader>tq", function() require("neotest").run.stop() end, desc = "Stop nearest test" },
+    },
+    config = function()
+      require("neotest").setup({
+        adapters = {
+          require("neotest-python")({
+            python = function(root)
+              local python = project_python(root)
+              return python ~= "" and python or "python3"
+            end,
+          }),
+          require("neotest-go"),
+        },
+      })
+    end,
+  },
+  {
+    "stevearc/overseer.nvim",
+    cmd = { "OverseerRun", "OverseerToggle", "OverseerShell" },
+    keys = {
+      { "<leader>or", "<cmd>OverseerRun<cr>", desc = "Run project task" },
+      { "<leader>ot", "<cmd>OverseerToggle<cr>", desc = "Toggle task list" },
+    },
+    opts = {},
   },
   {
     "nvim-treesitter/nvim-treesitter",
     branch = "master",
     build = ":TSUpdate",
     opts = {
-      ensure_installed = { "bash", "c", "css", "html", "javascript", "json", "lua", "markdown", "python", "query", "regex", "toml", "typescript", "vim", "vimdoc", "yaml" },
+      ensure_installed = { "bash", "c", "css", "go", "gomod", "gosum", "gowork", "html", "javascript", "json", "lua", "markdown", "python", "query", "regex", "toml", "typescript", "vim", "vimdoc", "yaml" },
       highlight = { enable = true },
-      indent = { enable = true },
+      -- Python's Tree-sitter indent expression can occasionally add a second
+      -- level on Enter. Its built-in four-space autoindent is predictable.
+      indent = { enable = true, disable = { "python" } },
     },
     config = function(_, opts)
       require("nvim-treesitter.configs").setup(opts)
@@ -343,8 +431,9 @@ local plugins = {
   },
   { "nvim-treesitter/nvim-treesitter-context", event = { "BufReadPre", "BufNewFile" }, opts = { enable = true, max_lines = 3, trim_scope = "outer" } },
   { "windwp/nvim-ts-autotag", event = { "BufReadPre", "BufNewFile" }, ft = { "html", "htmldjango", "javascript", "typescript", "javascriptreact", "typescriptreact" }, opts = {} },
-  { "nvim-neo-tree/neo-tree.nvim", branch = "v3.x", lazy = false, dependencies = { "nvim-lua/plenary.nvim", "MunifTanjim/nui.nvim", "nvim-tree/nvim-web-devicons" }, opts = { filesystem = { hijack_netrw_behavior = "open_current", bind_to_cwd = false, follow_current_file = { enabled = true } }, window = { position = "left", width = 30, mappings = { ["l"] = "open", ["h"] = "navigate_up", ["<cr>"] = "open" } } }, keys = { { "<F3>", "<cmd>Neotree toggle<cr>", desc = "Toggle NeoTree" } } },
+  { "nvim-neo-tree/neo-tree.nvim", branch = "v3.x", lazy = false, dependencies = { "nvim-lua/plenary.nvim", "MunifTanjim/nui.nvim", "nvim-tree/nvim-web-devicons" }, opts = { filesystem = { hijack_netrw_behavior = "open_current", bind_to_cwd = false, follow_current_file = { enabled = true }, filtered_items = { always_show_by_pattern = { "*.log" } } }, window = { position = "left", width = 30, mappings = { ["l"] = "open", ["h"] = "navigate_up", ["<cr>"] = "open", ["T"] = "open_tabnew" } } }, keys = { { "<F3>", "<cmd>Neotree toggle<cr>", desc = "Toggle NeoTree" } } },
   { "nvim-tree/nvim-web-devicons", lazy = true, opts = { color_icons = true, default = true, strict = true } },
+  { "akinsho/bufferline.nvim", version = "*", dependencies = { "nvim-tree/nvim-web-devicons" }, opts = { options = { mode = "tabs" } } },
   {
     "ibhagwan/fzf-lua",
     cmd = "FzfLua",
@@ -357,11 +446,13 @@ local plugins = {
       { ",h", "<cmd>FzfLua oldfiles<cr>", desc = "Recent files" },
       { ",g", "<cmd>FzfLua btags<cr>", desc = "Buffer tags" },
       { ",G", "<cmd>FzfLua tags<cr>", desc = "Project tags" },
+      { "<leader>fl", function() require("fzf-lua").files({ cmd = "fd --type f --hidden --no-ignore --exclude .git --exclude node_modules --exclude .venv --exclude .cache --extension log" }) end, desc = "Find log files" },
+      { "<leader>sl", function() require("fzf-lua").live_grep({ rg_opts = "--column --line-number --no-heading --color=always --smart-case --hidden --no-ignore -g '*.log' -g '!.git/**' -g '!node_modules/**' -g '!.venv/**' -g '!.cache/**'" }) end, desc = "Search log files" },
       { "<leader>lg", "<cmd>FzfLua lsp_document_symbols<cr>", desc = "Document symbols" },
       { "<leader>lG", "<cmd>FzfLua lsp_live_workspace_symbols<cr>", desc = "Workspace symbols" },
     },
     opts = {
-      files = { cmd = "fd --type f --hidden --exclude .git --exclude node_modules --exclude .venv --exclude .cache" },
+      files = { cmd = "fd --type f --hidden --no-ignore --exclude .git --exclude node_modules --exclude .venv --exclude .cache" },
       grep = { rg_opts = "--column --line-number --no-heading --color=always --smart-case --hidden -g '!.git'" },
     },
   },
@@ -370,7 +461,17 @@ local plugins = {
   { "brenoprata10/nvim-highlight-colors", event = { "BufReadPre", "BufNewFile" }, opts = { render = "background", enable_named_colors = true, enable_tailing = true } },
   { "MeanderingProgrammer/render-markdown.nvim", ft = "markdown", dependencies = { "nvim-treesitter/nvim-treesitter", "nvim-tree/nvim-web-devicons" }, opts = {} },
   { "rktjmp/lush.nvim", cmd = { "Lushify", "LushImport" } },
-  { "sindrets/diffview.nvim", cmd = { "DiffviewOpen", "DiffviewClose", "DiffviewToggleFiles", "DiffviewFocusFiles" }, keys = { { "<leader>gd", "<cmd>DiffviewOpen<cr>", desc = "Open Diffview" }, { "<leader>gh", "<cmd>DiffviewFileHistory %<cr>", desc = "Current file history" } }, opts = {} },
+  {
+    "sindrets/diffview.nvim",
+    cmd = { "DiffviewOpen", "DiffviewClose", "DiffviewFileHistory", "DiffviewToggleFiles", "DiffviewFocusFiles", "DiffviewRefresh" },
+    keys = {
+      { "<leader>gd", "<cmd>DiffviewOpen<cr>", desc = "Open Git diff" },
+      { "<leader>gD", "<cmd>DiffviewClose<cr>", desc = "Close Git diff" },
+      { "<leader>gh", "<cmd>DiffviewFileHistory %<cr>", desc = "Current file history" },
+      { "<leader>gH", "<cmd>DiffviewFileHistory<cr>", desc = "Project history" },
+    },
+    opts = {},
+  },
   { "akinsho/git-conflict.nvim", version = "*", config = true, keys = { { "<leader>co", "<cmd>GitConflictChooseOurs<cr>" }, { "<leader>ct", "<cmd>GitConflictChooseTheirs<cr>" }, { "<leader>cb", "<cmd>GitConflictChooseBoth<cr>" }, { "<leader>c0", "<cmd>GitConflictChooseNone<cr>" }, { "]x", "<cmd>GitConflictNextConflict<cr>" }, { "[x", "<cmd>GitConflictPrevConflict<cr>" } } },
   { "lewis6991/gitsigns.nvim", event = { "BufReadPre", "BufNewFile" }, opts = {} },
   {
@@ -395,9 +496,11 @@ local plugins = {
   { "folke/trouble.nvim", cmd = "Trouble", dependencies = { "nvim-tree/nvim-web-devicons" }, opts = {}, keys = { { "<leader>xx", "<cmd>Trouble diagnostics toggle<cr>", desc = "Diagnostics" }, { "<leader>xX", "<cmd>Trouble diagnostics toggle filter.buf=0<cr>", desc = "Buffer diagnostics" }, { "<leader>cs", "<cmd>Trouble symbols toggle focus=false<cr>", desc = "Symbols" } } },
   { "nvim-lualine/lualine.nvim", dependencies = { "nvim-tree/nvim-web-devicons" }, opts = { options = { theme = "auto", globalstatus = true }, sections = { lualine_c = { "filename", line_diagnostic } } } },
   { "ludovicchabant/vim-gutentags", lazy = false, init = function() vim.g.gutentags_cache_dir = vim.fn.stdpath("data") .. "/gutentags"; vim.g.gutentags_add_default_project_roots = true; vim.g.gutentags_project_root = { ".git", "manage.py", "pyproject.toml", "package.json" }; vim.g.gutentags_ctags_exclude = { "*.min.js", "node_modules", ".venv", "venv", ".cache", "dist", "build" }; opt.tags = { "./tags;", "tags;" } end },
-  { "zbirenbaum/copilot.lua", cmd = "Copilot", event = "InsertEnter", opts = { suggestion = { enabled = true, auto_trigger = true, keymap = { accept = "<M-l>", next = "<M-]>", prev = "<M-[>", dismiss = "<C-]>" } }, panel = { enabled = false } } },
+  { "zbirenbaum/copilot.lua", cmd = "Copilot", event = "InsertEnter", opts = { suggestion = { enabled = true, auto_trigger = true, keymap = { accept = "<M-l>", next = "<M-]>", prev = "<M-[>", dismiss = "<C-]>" } }, panel = { enabled = false }, server_opts_overrides = { cmd_env = { NODE_NO_WARNINGS = "1" } } } },
   { "mluders/comfy-line-numbers.nvim", event = { "BufReadPre", "BufNewFile" }, opts = {} },
+  { "patstockwell/vim-monokai-tasty", lazy = false, priority = 1000 },
   { "ellisonleao/gruvbox.nvim", config = function() require("gruvbox").setup({ terminal_colors = true, undercurl = true, underline = true, bold = true, italic = { strings = true, emphasis = true, comments = true, folds = true } }) end },
+  { "folke/tokyonight.nvim", lazy = false, priority = 1000, opts = { style = "night" } },
 }
 
 require("lazy").setup(plugins, {
@@ -406,17 +509,42 @@ require("lazy").setup(plugins, {
   performance = { rtp = { disabled_plugins = { "gzip", "tarPlugin", "tohtml", "tutor", "zipPlugin" } } },
 })
 
+-- Blink uses a floating window for its completion menu. On some Neovim 0.12
+-- development builds the window closes but its pixels are not repainted.
+-- Not on CompleteDone: blink previews each selection via complete(), which
+-- fires it on every <Up>/<Down>/<Tab> and would close the menu mid-navigation.
+autocmd({ "InsertLeave", "BufLeave" }, {
+  group = augroup("ClearStaleBlinkMenu", { clear = true }),
+  callback = function()
+    local ok, blink = pcall(require, "blink.cmp")
+    if ok then blink.hide() end
+    vim.schedule(function() vim.cmd("redraw!") end)
+  end,
+})
+
 local theme_file = vim.fn.stdpath("config") .. "/.current_theme"
 local saved = io.open(theme_file, "r")
 local theme = saved and saved:read("*l") or "gruvbox"
 if saved then saved:close() end
+local function apply_theme_overrides(name)
+  if name ~= "vim-monokai-tasty" then return end
+
+  -- Keep Monokai's syntax palette, but give the main editing surface a
+  -- slightly deeper background than the theme's original #262626.
+  for _, group in ipairs({ "Normal", "NormalNC", "SignColumn", "LineNr" }) do
+    vim.cmd("highlight " .. group .. " guibg=#202020")
+  end
+  vim.cmd("highlight CursorLine guibg=#282828")
+  vim.cmd("highlight ColorColumn guibg=#282828")
+  vim.cmd("highlight EndOfBuffer guifg=#202020 guibg=#202020")
+end
 autocmd("ColorScheme", {
   group = augroup("PersistTheme", { clear = true }),
   callback = function(args)
     if args.match == "default" then return end
     local current = io.open(theme_file, "w")
     if current then current:write(args.match); current:close() end
+    apply_theme_overrides(args.match)
   end,
 })
 if not pcall(vim.cmd.colorscheme, theme) then vim.cmd.colorscheme("gruvbox") end
-
