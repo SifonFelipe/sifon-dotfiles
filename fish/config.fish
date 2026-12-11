@@ -12,6 +12,9 @@ set -x XLA_FLAGS "--xla_gpu_cuda_data_dir=/usr/lib/cuda"
 set -g fish_greeting ""
 set -Ux EDITOR nvim
 
+# fedora stuff
+alias open="xdg-open"
+
 alias g="git"
 alias gs="git status"
 alias gc="git commit"

@@ -1,33 +1,49 @@
 function fish_prompt
     set -l last_status $status
+    set -l line e3242b    # frame
+    set -l dim 555555
+
+    # ~/full/path, like Kali
+    set -l cwd (string replace -r "^$HOME" "~" -- $PWD)
 
     echo
 
-    # current directory
-    set_color 39ff88 -o
-    echo -n (basename (pwd))
+    # ┌──(user㉿host)-[~/path]  branch
+    set_color $line
+    echo -n "┌──("
+    set_color ffffff -o
+    echo -n "$USER㉿"(prompt_hostname)
+    set_color normal
+    set_color $line
+    echo -n ")-["
+    set_color d6d6d6 -o
+    echo -n $cwd
+    set_color normal
+    set_color $line
+    echo -n "]"
 
-    # git branch
-    set git_branch (command git rev-parse --abbrev-ref HEAD 2>/dev/null)
-
+    set -l git_branch (command git rev-parse --abbrev-ref HEAD 2>/dev/null)
     if test -n "$git_branch"
-        set_color 53605a
-        echo -n "  "
-
-        set_color d75fff
-        echo -n " $git_branch"
+        set_color $dim
+        echo -n "  $git_branch"
     end
 
     echo
 
-    # prompt symbol
-    if test $last_status -eq 0
-        set_color 39ff88 -o
-    else
-        set_color ff4d4d -o
+    # └─$   (shows the exit code in bright red when the last command failed)
+    set_color $line
+    echo -n "└─"
+    if test $last_status -ne 0
+        set_color ff3b3b -o
+        echo -n "[$last_status]"
     end
-
-    echo -n "❯ "
+    if fish_is_root_user
+        set_color ff3b3b -o
+        echo -n "# "
+    else
+        set_color $line -o
+        echo -n "\$ "
+    end
 
     set_color normal
 end

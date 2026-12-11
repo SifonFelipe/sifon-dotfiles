@@ -4,6 +4,9 @@ Personal configuration files for my development environment.
 
 Focused on speed, simplicity, and a minimal aesthetic.
 
+## Important!!
+I am moving to [ghostty](https://ghostty.org/)
+
 ## Little Demo
 
 [configs.webm](https://github.com/user-attachments/assets/b1f9cc94-082c-444c-8a0d-6e511fced8dc)

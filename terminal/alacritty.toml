@@ -1,0 +1,49 @@
+[colors.primary]
+background = "#0a0a0a"
+foreground = "#d6d6d6"
+
+[colors.cursor]
+text = "#0a0a0a"
+cursor = "#e3242b"
+
+[colors.selection]
+text = "#0a0a0a"
+background = "#e3242b"
+
+[colors.normal]
+black   = "#151515"
+red     = "#e3242b"
+green   = "#8fbf8f"
+yellow  = "#d0b070"
+blue    = "#8a9bb0"
+magenta = "#b07a8a"
+cyan    = "#9ab8b8"
+white   = "#d6d6d6"
+
+[colors.bright]
+black   = "#555555"
+red     = "#ff3b3b"
+green   = "#a8d4a8"
+yellow  = "#e6c98a"
+blue    = "#a8b8cc"
+magenta = "#c896a6"
+cyan    = "#b4d0d0"
+white   = "#ffffff"
+
+[font]
+size = 14.0
+
+[font.normal]
+family = "Agave Nerd Font Mono"
+style = "Regular"
+
+[window]
+decorations = "full"
+
+[window.padding]
+x = 10
+y = 8
+
+[shell]
+program = "/usr/bin/tmux"
+args = ["new-session", "-A", "-s", "main"]
